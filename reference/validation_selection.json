@@ -1,0 +1,42 @@
+{
+ "XTRA": {
+  "val_loss": 0.3237455141988946,
+  "CKD_driver": 0.7650857733798292,
+  "CKD_temporal": 0.571934041349621,
+  "HF_driver": 0.757687167735574,
+  "HF_temporal": 0.7403408956442927,
+  "STROKE_driver": 0.9299319719508508,
+  "STROKE_temporal": 0.9502330382705756,
+  "seeds": 3
+ },
+ "XTRA-decay": {
+  "val_loss": 0.3237936511554733,
+  "CKD_driver": 0.7661839091499795,
+  "CKD_temporal": 0.5736053993736515,
+  "HF_driver": 0.7649950752091156,
+  "HF_temporal": 0.7519684674882455,
+  "STROKE_driver": 0.9315125601226543,
+  "STROKE_temporal": 0.9525474202188248,
+  "seeds": 3
+ },
+ "XTRA-L1-0.01": {
+  "val_loss": 0.326846675091968,
+  "CKD_driver": 0.5450136147189583,
+  "CKD_temporal": 0.6573580628700852,
+  "HF_driver": 0.4802556363869809,
+  "HF_temporal": 0.6175705906939535,
+  "STROKE_driver": 0.5541928794376254,
+  "STROKE_temporal": 0.7412711697256412,
+  "seeds": 1
+ },
+ "XTRA-L1-0.05": {
+  "val_loss": 0.3266770430517085,
+  "CKD_driver": 0.5799553388695811,
+  "CKD_temporal": 0.6833540936827082,
+  "HF_driver": 0.5226036046782019,
+  "HF_temporal": 0.620542163302689,
+  "STROKE_driver": 0.8824155034903246,
+  "STROKE_temporal": 0.9570732221701268,
+  "seeds": 1
+ }
+}

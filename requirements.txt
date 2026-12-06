@@ -1,0 +1,8 @@
+# Versions used to produce the published results (Python 3.13, CPU only).
+# Older versions usually work; small numerical differences are expected (see VERIFY.md).
+torch==2.15.0
+numpy==2.5.3
+scipy==1.18.1
+scikit-learn==1.9.1
+pandas==3.0.5
+matplotlib==3.11.2

@@ -1,0 +1,22 @@
+{
+ "CKD/HBA1C_HIGH": {
+  "min_half_life_months": 653390699.307502,
+  "record_length_months": 180
+ },
+ "CKD/EGFR_45_59": {
+  "min_half_life_months": 1720572380.655129,
+  "record_length_months": 180
+ },
+ "CKD/SBP_HIGH": {
+  "min_half_life_months": 705785674.9596348,
+  "record_length_months": 180
+ },
+ "STROKE/SBP_HIGH": {
+  "min_half_life_months": 1133972003.7133763,
+  "record_length_months": 180
+ },
+ "STROKE/DX_AF": {
+  "min_half_life_months": 1422745650.8949966,
+  "record_length_months": 180
+ }
+}

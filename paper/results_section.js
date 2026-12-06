@@ -1,0 +1,97 @@
+// Results, discussion and conclusion. Every number is read from results/*.json.
+const { P, H1, H2, TABLE, FIG } = require("./ieee");
+const N = require("../results/paper_numbers.json");
+const V = require("../results/validation_selection.json");
+const CASE = require("../results/case_events.json");
+const DIS = ["CKD", "HF", "STROKE"];
+const D = N.derived;
+const f3 = (x) => x.toFixed(3);
+const f2 = (x) => x.toFixed(2);
+const pct = (x) => (100 * x).toFixed(1);
+const ms = (v) => (v[1] > 0 ? `${v[0].toFixed(3)} ± ${v[1].toFixed(3)}` : v[0].toFixed(3));
+const C = (m, s, d) => N.pred[m][s][d].c_index;
+const citl = (m, s) => D.citl_abs_mean[m][s];
+const E = (k) => N.expl[k].mean;
+const Ed = (k, d, m) => (Array.isArray(N.expl[k][d][m]) ? N.expl[k][d][m][0] : N.expl[k][d][m]);
+const L = (d, lead, m) => N.lead[d][String(lead)][m].auroc;
+const vmean = (m, kind) => N.derived.validation_means[m][kind];
+
+function results() {
+  const models = ["LR", "GBM", "GRU", "BEHRT", "XTRA"];
+  const label = { LR: "LR", GBM: "GBM", GRU: "GRU", BEHRT: "BEHRT [2]", XTRA: "**XTRA**" };
+  const predRows = [];
+  for (const site of ["test", "external"]) {
+    predRows.push([site === "test" ? "*Internal test*" : "*External site*", "", "", ""]);
+    for (const m of models) predRows.push([label[m], ...DIS.map((d) => ms(C(m, site, d)))]);
+  }
+  const best = (d, s) => Math.max(...["LR", "GBM", "GRU", "BEHRT"].map((m) => C(m, s, d)[0]));
+  const xa = N.ablation.XTRA;
+
+  // explanation comparison
+  const ex = [["XTRA: AEP", "XTRA/aep"], ["XTRA: AEP gates", "XTRA/attention"], ["XTRA: IG", "XTRA/ig"],
+    ["XTRA-CLS: attn.", "XTRA-CLS/attention"], ["XTRA-CLS: IG", "XTRA-CLS/ig"], ["BEHRT: attn.", "BEHRT/attention"],
+    ["BEHRT: IG", "BEHRT/ig"], ["GRU: IG", "GRU/ig"]];
+  const exRows = ex.map(([lab, k]) => [lab, f3(E(k).gt_auroc), f3(E(k).temporal_auroc), pct(E(k).decoy_share),
+    `${pct(E(k).del_top)} / ${pct(E(k).del_random)}`, f3(E(k).stability)]);
+  const aep = E("XTRA/aep"), cAtt = E("XTRA-CLS/attention"), cIG = E("XTRA-CLS/ig"), bIG = E("BEHRT/ig");
+  const xIG = E("XTRA/ig"), gIG = E("GRU/ig"), xGate = E("XTRA/attention"), sm = E("XTRA-softmax/aep");
+
+  // ablation table: architecture variants, prediction + explanation
+  const abl = [["XTRA (full)", "XTRA", "XTRA/aep"], ["-time", "XTRA-noTime", "XTRA-noTime/aep"],
+    ["-hazard", "XTRA-binary", "XTRA-binary/aep"], ["softmax pooling", "XTRA-softmax", "XTRA-softmax/aep"],
+    ["CLS + attention", "XTRA-CLS", "XTRA-CLS/attention"]];
+  const ablRows = abl.map(([lab, m, k]) => [lab, f3(N.ablation[m].test.c_index), f3(C(m, "test", "CKD")[0]),
+    f3(N.ablation[m].external.c_index), f2(citl(m, "external")), f3(E(k).gt_auroc), f3(E(k).stability)]);
+  // validation-only design choices
+  const des = [["XTRA (λ = 0, no decay)", "XTRA"], ["L1 penalty λ = 0.01", "XTRA-L1-0.01"], ["L1 penalty λ = 0.05", "XTRA-L1-0.05"],
+    ["Learned evidence decay", "XTRA-decay"]];
+  const desRows = des.map(([lab, m]) => [lab, String(V[m].seeds), f3(V[m].val_loss), f3(vmean(m, "driver")), f3(vmean(m, "temporal"))]);
+
+  const A = [
+    H1("Results"),
+    H2("Discrimination and calibration"),
+    P(`Table II gives the 5-year C-index. On the internal test set XTRA reached ${f3(C("XTRA", "test", "CKD")[0])} for CKD, ${f3(C("XTRA", "test", "HF")[0])} for HF and ${f3(C("XTRA", "test", "STROKE")[0])} for stroke; the best baseline for each disease reached ${f3(best("CKD", "test"))}, ${f3(best("HF", "test"))} and ${f3(best("STROKE", "test"))}. Among the three sequence models the largest gap for any disease was ${f3(D.seq_spread_internal)}, close to the largest seed-to-seed SD (${f3(D.max_seed_sd)}). We therefore regard XTRA, GRU and BEHRT as equally discriminative; XTRA does not predict better than a well-tuned recurrent or BEHRT-style model. At the external site the C-index fell for CKD and HF, by at most ${f3(D.max_external_drop_ckd_hf)} across the five models, and rose for stroke, which is more frequent there. XTRA ranked first or second of the five models for every disease.`),
+    ...TABLE("Five-year C-index (mean ± SD over 3 seeds)", ["Model", "CKD", "HF", "Stroke"], predRows,
+      [1320, 1240, 1240, 1240], { groupRows: [0, models.length + 1] }),
+    P(`Calibration is where the competing-risk head made a difference. At the external site, XTRA's mean absolute calibration-in-the-large was ${f2(citl("XTRA", "external"))} on the log-odds scale. With 5-year binary heads, the same architecture scored ${f2(citl("XTRA-binary", "external"))}; BEHRT scored ${f2(citl("BEHRT", "external"))} and GBM ${f2(citl("GBM", "external"))}. One plausible reason is that a binary head learns the training site's 5-year event rate directly, whereas the hazard head models death and censoring separately. On the internal test set XTRA under-predicted CKD (intercept ${f2(N.pred.XTRA.test.CKD.cal_intercept[0])}), which a simple recalibration would correct. Fig. 2(b) compares XTRA's mean predicted cumulative incidence with Aalen-Johansen estimates at both sites. The predicted curves follow the observed ones over 5 years, though they over-predict external CKD and internal HF.`),
+  ];
+  const B = [
+    H2("Early warning"),
+    P(`Fig. 2(a) shows how discrimination changes as the record is cut earlier before diagnosis. XTRA and BEHRT kept an AUROC of at least ${f3(D.min_lead36_xtra_behrt)} for all three diseases even 36 months ahead. XTRA scored ${f3(L("CKD", 12, "XTRA"))}, ${f3(L("HF", 12, "XTRA"))} and ${f3(L("STROKE", 12, "XTRA"))} for CKD, HF and stroke at 12 months, and ${f3(L("CKD", 36, "XTRA"))}, ${f3(L("HF", 36, "XTRA"))} and ${f3(L("STROKE", 36, "XTRA"))} at 36 months. For CKD, where the signal lies in trends in kidney results, every sequence model clearly outperformed GBM (GBM ${f3(L("CKD", 36, "GBM"))} at 36 months). For stroke, BEHRT led at every lead time (${f3(L("STROKE", 36, "BEHRT"))} at 36 months). No single architecture was best for early warning.`),
+    H2("Explanation faithfulness"),
+    P(`Table III summarises the explanation experiments. XTRA's built-in AEP credits separated the simulator's true drivers from other events with a mean driver AUROC of ${f3(aep.gt_auroc)} (CKD ${f3(Ed("XTRA/aep", "CKD", "gt_auroc"))}, HF ${f3(Ed("XTRA/aep", "HF", "gt_auroc"))}, stroke ${f3(Ed("XTRA/aep", "STROKE", "gt_auroc"))}), the highest of any transformer explanation we tested. On transformers with standard [CLS] pooling, post hoc methods reached between ${f3(D.posthoc_std_transformer_gt_min)} and ${f3(D.posthoc_std_transformer_gt_max)}; on BEHRT they were close to chance. The architecture mattered as much as the attribution method: IG computed on XTRA (${f3(xIG.gt_auroc)}) outperformed IG on either [CLS] model (${f3(cIG.gt_auroc)} and ${f3(bIG.gt_auroc)}). AEP credits were also the most stable transformer explanation across seeds (Spearman ${f3(aep.stability)}, against ${f3(cIG.stability)} for IG on XTRA-CLS and ${f3(bIG.stability)} on BEHRT). They come from the ordinary forward pass, whereas IG needs 16 extra forward-backward passes per outcome.`),
+    ...TABLE("Explanation quality against simulator ground truth (mean over diseases)", ["Model: method", "Driver AUROC", "Temporal AUROC", "Decoy %", "Deletion top / random %", "Stability"], exRows,
+      [1250, 760, 820, 520, 1000, 690], { note: "attn.: attention. Deletion: relative change in predicted risk after removing the five highest-credited (top) or five random events; positive = risk falls. Stability: Spearman correlation across 3 seeds." }),
+    P(`The deletion test gives a more mixed picture. Removing the five events with the largest positive AEP credit lowered predicted risk by ${pct(aep.del_top)}%, while removing five random events raised it by ${pct(-aep.del_random)}%. Most events in a diabetic record are reassuring, such as a normal eGFR or controlled blood pressure, so removing them raises risk. IG on the same model produced a larger effect for the top events (${pct(xIG.del_top)}%), as one would expect from a method designed to follow the model's output, but it was much less stable. Unsigned attention failed this test outright. Deleting the events with the highest AEP gate values *raised* predicted risk by ${pct(-xGate.del_top)}%, because most of the heavily weighted events were protective. A heat map of these weights would have shown a clinician the opposite of what drove the prediction. No method put more than about 1% of its credit on the decoy codes.`),
+    P(`Locating evidence in time was the weakest point. AEP's temporal AUROC was high for stroke (${f3(Ed("XTRA/aep", "STROKE", "temporal_auroc"))}) and moderate for HF (${f3(Ed("XTRA/aep", "HF", "temporal_auroc"))}), but only ${f3(Ed("XTRA/aep", "CKD", "temporal_auroc"))} for CKD: an HbA1c-high result from three years earlier received almost as much credit as one from last month. Fig. 3 shows that ${pct(D.hba1c_window_share["XTRA/aep"])}% of AEP's credit on HbA1c-high results fell inside the 24-month causal window, within the range of the other transformer explanations (${pct(D.hba1c_window_share_transformer_min)}-${pct(D.hba1c_window_share_transformer_max)}%). The best explainer overall was not a transformer. IG applied to the recurrent baseline reached a driver AUROC of ${f3(gIG.gt_auroc)}, a temporal AUROC of ${f3(gIG.temporal_auroc)} and a stability of ${f3(gIG.stability)}, with the same predictive accuracy. Recurrence builds in a bias towards recent events, which matches how risk accumulates in this cohort.`),
+    ...FIG("figures/fig3_temporal.png", "Where explanations place credit on HbA1c-high results for CKD, by how long before the prediction the result was recorded. Bars give the share of credit in each age band (seed 0, 400 test patients). Only results from the last 24 months affect CKD risk.", 3.4, 3),
+    H2("Ablation study"),
+    P(`Table IV removes or replaces one component of XTRA at a time, and Table V lists two design choices that were settled on the validation set. Continuous time encoding was the one component that clearly helped prediction. Without it, the mean internal C-index fell from ${f3(xa.test.c_index)} to ${f3(N.ablation["XTRA-noTime"].test.c_index)} and the external one from ${f3(xa.external.c_index)} to ${f3(N.ablation["XTRA-noTime"].external.c_index)}, almost entirely through CKD (${f3(C("XTRA", "test", "CKD")[0])} to ${f3(C("XTRA-noTime", "test", "CKD")[0])}), whose risk depends on how recent kidney and glucose results are. Replacing the hazard head with binary heads slightly raised discrimination (${f3(N.ablation["XTRA-binary"].test.c_index)}) but worsened external calibration from ${f2(citl("XTRA", "external"))} to ${f2(citl("XTRA-binary", "external"))}. This trade-off favours the hazard head whenever absolute risk is to be shown to clinicians.`),
+    ...TABLE("Ablation of XTRA components (mean over diseases unless stated)", ["Variant", "Int. C", "CKD C", "Ext. C", "Ext. CITL", "Driver AUROC", "Stab."], ablRows,
+      [1340, 590, 590, 590, 640, 680, 610], { note: "Int./Ext. C: internal/external 5-year C-index; CKD C: internal C-index for CKD; Ext. CITL: mean absolute calibration-in-the-large at the external site (lower is better); Driver AUROC and Stab.: explanation driver AUROC and seed stability, from AEP credits or, for CLS, from attention. 3 seeds each." }),
+    P(`The pooling ablations isolate the explanation layer. With a softmax over events in place of independent gates, prediction did not suffer (mean C-index ${f3(N.ablation["XTRA-softmax"].test.c_index)} against ${f3(xa.test.c_index)}), but the credits lost their meaning: driver AUROC fell to ${f3(sm.gt_auroc)} and seed stability to ${f3(sm.stability)}, against ${f3(aep.gt_auroc)} and ${f3(aep.stability)} with gates. This confirms the averaging problem described in Section III-C. [CLS] pooling likewise kept accuracy (${f3(N.ablation["XTRA-CLS"].test.c_index)}) but left only post hoc explanations; attention on that model reached a driver AUROC of ${f3(cAtt.gt_auroc)} with stability ${f3(cAtt.stability)}. The other two components also affected the explanations. Without continuous time, AEP's driver AUROC fell to ${f3(E("XTRA-noTime/aep").gt_auroc)} and its temporal AUROC to ${f3(E("XTRA-noTime/aep").temporal_auroc)}, below chance, so old evidence was credited more than recent evidence. With binary heads, driver AUROC fell to ${f3(E("XTRA-binary/aep").gt_auroc)} and stability to ${f3(E("XTRA-binary/aep").stability)}. One possible reason is that a single 5-year logit gives the evidence layer a weaker training signal than ten hazard bins. Every component of XTRA therefore contributes to the quality of its explanations, even where it adds little to discrimination.`),
+    ...TABLE("Design choices compared on the validation set", ["Variant", "Seeds", "Val. loss", "Driver AUROC", "Temporal AUROC"], desRows,
+      [1840, 560, 800, 900, 940], { note: "Explanation metrics use AEP credits for 300 validation patients per disease, averaged over diseases." }),
+    P(`An L1 penalty on the credits, meant to make the explanations sparser, raised the validation loss (${f3(V["XTRA-L1-0.01"].val_loss)} at both strengths, against ${f3(V.XTRA.val_loss)}) and reduced driver recovery to ${f3(vmean("XTRA-L1-0.01", "driver"))} at λ = 0.01 and ${f3(vmean("XTRA-L1-0.05", "driver"))} at λ = 0.05, against ${f3(vmean("XTRA", "driver"))} without it. Its average temporal AUROC (${f3(vmean("XTRA-L1-0.01", "temporal"))} and ${f3(vmean("XTRA-L1-0.05", "temporal"))}) was no better than without the penalty (${f3(vmean("XTRA", "temporal"))}), although it was higher for CKD. These L1 runs used one seed each. A learned per-code decay of evidence with time, our attempt to give the transformer a recurrence-like bias towards recent events, changed the validation metrics by no more than ${f3(Math.max(...["driver", "temporal"].map((k) => Math.abs(vmean("XTRA-decay", k) - vmean("XTRA", k)))))}. Its fitted half-lives were far longer than the 15-year record, so the learned decay was effectively flat. We kept neither choice.`),
+    H2("Patient-level trajectory"),
+    P(`Fig. 4 follows one test patient, a woman diagnosed with CKD at age ${N.case.age_at_onset.toFixed(0)}, through landmarks 6 months apart. Her predicted 5-year CKD risk rose from ${pct(N.case.risk5[0])}% at 54 months before diagnosis to ${pct(N.case.risk5[N.case.risk5.length - 1])}% at 6 months. The largest jump occurred between 36 and 30 months before diagnosis. At the same point the AEP credits show the reassuring evidence from kidney tests and blood pressure shrinking sharply. Her record matches this account. Her first raised urine albumin result appears in that window (${CASE["36-30 months before"].UACR_HIGH} result), high blood-pressure readings follow in the next six months (${CASE["30-24 months before"].SBP_HIGH} readings), and in the final two years eGFR falls into the 60-74 band (${CASE["24-0 months before"].EGFR_60_74} results). AEP gives this kind of event-grouped, time-resolved account exactly, so it could be displayed next to the risk score. We chose this patient for a large rise in predicted risk; the example illustrates the method and is not typical of the cohort.`),
+    ...FIG("figures/fig4_case.png", "Illustrative patient. Top: XTRA's predicted 5-year CKD risk at successive prediction times. Bottom: AEP evidence (log-hazard relative to the age baseline) grouped by clinical category; negative bars are reassuring evidence.", 3.3, 4),
+    H2("Subgroups"),
+    P(`On the internal test set, XTRA's CKD C-index was ${f3(N.sub.XTRA.female.CKD.c_index)} in women and ${f3(N.sub.XTRA.male.CKD.c_index)} in men, and ${f3(N.sub.XTRA["age<60"].CKD.c_index)} and ${f3(N.sub.XTRA["age>=60"].CKD.c_index)} in patients younger and older than 60. Within age bands discrimination was generally lower than overall, as expected when age itself carries much of the risk. Stroke prediction in patients under 60 was weak for every model (C-index ${f3(N.sub.XTRA["age<60"].STROKE.c_index)} for XTRA, ${f3(N.sub.BEHRT["age<60"].STROKE.c_index)} for BEHRT and ${f3(N.sub.GBM["age<60"].STROKE.c_index)} for GBM), reflecting the small number of events.`),
+  ];
+  return { A, B };
+}
+
+function discussion() {
+  const aep = E("XTRA/aep");
+  return [
+    H1("Discussion"),
+    P(`Building the explanation into the model worked better than adding it afterwards. On identical data, post hoc attention and gradient methods on [CLS]-pooled transformers recovered the true drivers poorly (driver AUROC ${f3(D.posthoc_std_transformer_gt_min)}-${f3(D.posthoc_std_transformer_gt_max)}). AEP recovered them well (${f3(aep.gt_auroc)}) and stably, at no extra cost and with no loss of accuracy. The softmax ablation shows that the gain comes from the additive form of the layer and not merely from adding attention. A second lesson is that explanations have to be tested rather than assumed. Attention pointed at the very events that lowered risk, and IG, which scored well on deletion, was too unstable across seeds to rely on. Finally, time-awareness matters twice. Continuous time encoding was the component that most improved prediction, yet transformer explanations, AEP included, still under-weighted *when* CKD evidence was recorded, and a recurrent model explained with IG did better.`),
+    P("For the problem this paper addresses, the evidence supports a measured claim. An explainable transformer can match strong baselines on early risk prediction and on calibrated multi-year trajectories, while giving exact, signed and stable reasons at the level of individual events. Fully temporal explanation is still open, and recurrent models are a strong baseline that future transformer designs should have to beat."),
+    P(`*Limitations.* The data are simulated. Simulation is what makes faithfulness measurable, but it is no evidence of clinical validity, and the simple additive hazards of the simulator may favour additive explanations. The modest discrimination of all models (mean internal C-index ${f3(D.mean_c_all_models_internal)}) reflects the deliberately limited observability of the hidden states and may not carry over to real data. Credits on events present in every record (sex, smoking status) partly absorb the baseline, so additive credits are not unique; reporting them against a reference patient is left for future work. The models are small (about 75,000 parameters) and were not pretrained. Before any clinical use, the approach needs validation on MIMIC-IV [24] and on Indian hospital records, a study of how clinicians use the explanations, and reporting to TRIPOD+AI [23]. The EU AI Act [34] and India's ICMR guidelines [31] both expect such evidence for clinical AI.`),
+    H1("Conclusion"),
+    P("We presented XTRA, a time-aware competing-risk transformer with Additive Evidence Pooling, together with a ground-truth protocol for testing explanations of disease-risk models. XTRA matched strong baselines in discrimination and kept its absolute risk level better under site shift. Its built-in explanations identified true disease drivers far better than post hoc explanations of standard transformers, with higher stability and no additional computation. The protocol also showed where explanations still fail: attention can reverse the meaning of evidence, and placing evidence in time remains difficult. The simulator, models, evaluation code and a MIMIC-IV loader are released so that these results can be checked and extended to real cohorts."),
+  ];
+}
+
+module.exports = { results, discussion };

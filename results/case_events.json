@@ -1,0 +1,27 @@
+{
+ "54-36 months before": {
+  "HBA1C_MOD": 2,
+  "EGFR_75_89": 1,
+  "UACR_NORMAL": 1,
+  "SBP_NORMAL": 1
+ },
+ "36-30 months before": {
+  "HBA1C_MOD": 2,
+  "SBP_NORMAL": 2,
+  "EGFR_75_89": 1,
+  "UACR_HIGH": 1
+ },
+ "30-24 months before": {
+  "EGFR_75_89": 3,
+  "SBP_HIGH": 2,
+  "HBA1C_OK": 1
+ },
+ "24-0 months before": {
+  "EGFR_60_74": 5,
+  "SBP_NORMAL": 3,
+  "HBA1C_OK": 3,
+  "SBP_HIGH": 2,
+  "UACR_HIGH": 2,
+  "EGFR_75_89": 1
+ }
+}
